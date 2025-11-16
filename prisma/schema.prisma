@@ -1,0 +1,151 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  STAFF
+}
+
+enum UserStatus {
+  ACTIVE
+  PENDING
+  REJECTED
+}
+
+enum OrderStatus {
+  PENDING
+  RAW_MATERIAL_CHECK
+  DTF_PRINTING
+  PRODUCTION
+  COMPLETED
+  DELIVERED
+}
+
+enum TshirtSize {
+  XS
+  S
+  M
+  L
+  XL
+  XXL
+  XXXL
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum TransactionCategory {
+  ORDER_PAYMENT
+  RAW_MATERIAL_PURCHASE
+  DTF_PRINT_PURCHASE
+  OTHER_EXPENSE
+  OTHER_INCOME
+}
+
+model User {
+  id              String               @id @default(uuid())
+  email           String               @unique
+  password        String
+  name            String
+  role            Role
+  status          UserStatus           @default(ACTIVE)
+  orders          Order[]              @relation("OrdersCreated")
+  transactions    Transaction[]        @relation("TransactionsCreated")
+  statusHistory   OrderStatusHistory[] @relation("StatusChanges")
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+}
+
+model Order {
+  id            String         @id @default(uuid())
+  orderNumber   String         @unique
+  customerName  String
+  customerPhone String
+  customerEmail String?
+  status        OrderStatus    @default(PENDING)
+  totalCost     Decimal        @db.Decimal(10, 2)
+  notes         String?
+
+  createdBy   User   @relation("OrdersCreated", fields: [createdById], references: [id])
+  createdById String
+
+  items         OrderItem[]
+  statusHistory OrderStatusHistory[]
+  transactions  Transaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model OrderItem {
+  id           String     @id @default(uuid())
+  order        Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId      String
+  tshirtSize   TshirtSize
+  tshirtColor  String
+  designName   String
+  quantity     Int
+  pricePerUnit Decimal    @db.Decimal(10, 2)
+  totalPrice   Decimal    @db.Decimal(10, 2)
+}
+
+model RawTshirtInventory {
+  id            String     @id @default(uuid())
+  size          TshirtSize
+  color         String
+  quantity      Int
+  costPerUnit   Decimal    @db.Decimal(10, 2)
+  vendor        String
+  lastRestocked DateTime   @default(now())
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@unique([size, color, vendor])
+}
+
+model DTFPrintInventory {
+  id            String   @id @default(uuid())
+  designName    String   @unique
+  quantity      Int
+  costPerUnit   Decimal  @db.Decimal(10, 2)
+  vendor        String
+  lastRestocked DateTime @default(now())
+  imageUrl      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Transaction {
+  id             String              @id @default(uuid())
+  type           TransactionType
+  category       TransactionCategory
+  amount         Decimal             @db.Decimal(10, 2)
+  description    String
+  relatedOrder   Order?              @relation(fields: [relatedOrderId], references: [id])
+  relatedOrderId String?
+  date           DateTime
+
+  createdBy   User   @relation("TransactionsCreated", fields: [createdById], references: [id])
+  createdById String
+
+  createdAt DateTime @default(now())
+}
+
+model OrderStatusHistory {
+  id          String      @id @default(uuid())
+  order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId     String
+  status      OrderStatus
+  changedBy   User        @relation("StatusChanges", fields: [changedById], references: [id])
+  changedById String
+  notes       String?
+  createdAt   DateTime    @default(now())
+}
